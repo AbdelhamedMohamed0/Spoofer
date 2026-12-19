@@ -84,7 +84,8 @@ namespace FullHWIDTempEngine
             new(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Epic Games\EasyAntiCheat", null, true, false, CleanTier.Standard, "Epic EAC config"),
             new(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\MountPoints2", null, true, false, CleanTier.Aggressive, "MountPoints2 device history"),
             new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Profiles", null, false, true, CleanTier.Aggressive, "Network profiles (identity)"),
-            new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Signatures", null, false, true, CleanTier.Aggressive, "Network signatures (identity)"),
+            new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Signatures\Unmanaged", null, false, true, CleanTier.Aggressive, "Network signatures - Unmanaged container"),
+            new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Signatures\Managed", null, false, true, CleanTier.Aggressive, "Network signatures - Managed container"),
             new(RegistryHive.CurrentUser, @"Software\Valve\Steam", "MachineID", false, false, CleanTier.Nuclear, "Steam machine ID"),
             new(RegistryHive.LocalMachine, @"SOFTWARE\Valve\Steam", "MachineID", false, false, CleanTier.Nuclear, "Steam machine ID (64-bit)"),
             new(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Valve\Steam", "MachineID", false, false, CleanTier.Nuclear, "Steam machine ID (32-bit)"),
@@ -461,7 +462,7 @@ namespace FullHWIDTempEngine
                                     ct.ThrowIfCancellationRequested();
                                     try
                                     {
-                                        key.DeleteSubKey(child, false);
+                                        key.DeleteSubKeyTree(child, false);
                                         items.Add(new CleanItemResult { Category = "Registry", Target = $"{rule.Hive}\\{rule.SubKey}\\{child} ({view})", Tier = rule.Tier, Outcome = CleanOutcome.Deleted, Detail = rule.Note });
                                     }
                                     catch (Exception ex)
@@ -547,6 +548,10 @@ namespace FullHWIDTempEngine
                         continue;
                     }
 
+                    string stdout = proc.StandardOutput.ReadToEnd();
+                    string stderr = proc.StandardError.ReadToEnd();
+                    string combinedOutput = (stdout + " " + stderr).Trim();
+
                     if (!proc.WaitForExit(15000))
                     {
                         try { proc.Kill(true); } catch { }
@@ -560,6 +565,21 @@ namespace FullHWIDTempEngine
                         if (!ArpHasEntries())
                         {
                             items.Add(new CleanItemResult { Category = "Command", Target = $"{rule.FileName} {rule.Arguments}", Tier = rule.Tier, Outcome = CleanOutcome.Deleted, Detail = "No ARP entries to delete" });
+                            continue;
+                        }
+                    }
+
+                    if (proc.ExitCode != 0 && rule.FileName.Equals("nbtstat.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string lower = combinedOutput.ToLowerInvariant();
+                        bool netbtDisabledOrEmpty = string.IsNullOrEmpty(lower)
+                            || lower.Contains("netbt")
+                            || lower.Contains("no names")
+                            || lower.Contains("failed to access")
+                            || lower.Contains("disabled");
+                        if (netbtDisabledOrEmpty)
+                        {
+                            items.Add(new CleanItemResult { Category = "Command", Target = $"{rule.FileName} {rule.Arguments}", Tier = rule.Tier, Outcome = CleanOutcome.Skipped, Detail = combinedOutput });
                             continue;
                         }
                     }
