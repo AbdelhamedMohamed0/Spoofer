@@ -1,0 +1,52 @@
+[Version]
+Signature   = "$Windows NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderString%
+DriverVer   = 12/18/2026,1.0.0.0
+CatalogFile = HWIDTempEngine.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+WdmDriver.DriverFiles = 12
+WdmDriver.DelFiles    = 12
+
+[DefaultInstall.NTamd64]
+OptionDesc = %ServiceDescription%
+CopyFiles  = WdmDriver.DriverFiles
+
+[DefaultInstall.NTamd64.Services]
+AddService = %ServiceName%,,WdmDriver.Service
+
+[DefaultUninstall.NTamd64]
+LegacyUninstall = 1
+DelFiles        = WdmDriver.DelFiles
+
+[DefaultUninstall.NTamd64.Services]
+DelService = %ServiceName%,0x200
+
+[WdmDriver.Service]
+DisplayName   = %ServiceName%
+Description   = %ServiceDescription%
+ServiceBinary = %12%\HWIDTempEngine.sys
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+
+[WdmDriver.DriverFiles]
+HWIDTempEngine.sys
+
+[WdmDriver.DelFiles]
+HWIDTempEngine.sys
+
+[SourceDisksNames]
+1 = %DiskId1%,,,
+
+[SourceDisksFiles]
+HWIDTempEngine.sys = 1,,
+
+[Strings]
+ProviderString     = "HWIDTempEngineDev"
+ServiceDescription = "Transparent WDM Configuration and Status Driver"
+ServiceName        = "HWIDTempEngine"
+DiskId1            = "HWIDTempEngine Installation Disk"

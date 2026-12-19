@@ -1,0 +1,53 @@
+# Build & output directories
+Out/
+**/bin/
+**/obj/
+**/x64/
+**/x86/
+**/Debug/
+**/Release/
+.vs/
+packages/
+TestResults/
+**/driverpackage/
+
+# Compiled binaries, symbols, and build intermediates
+*.exe
+*.sys
+*.dll
+*.pdb
+*.lib
+*.exp
+*.obj
+*.iobj
+*.ipdb
+*.ilk
+*.tlog
+*.idb
+*.recipe
+*.lastbuildstate
+*.unsuccessfulbuild
+
+# Signing artifacts, archives, logs, and dumps
+*.cer
+*.cat
+*.pfx
+*.log
+*.dmp
+*.zip
+
+# Runtime state & backup files
+original_hwid_backup.json
+backup_archive/
+reports/
+
+# Visual Studio / editor user files
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.cache
+*.bak
+*.old
+*.tmp
+*.orig

@@ -1,0 +1,84 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{4E3A9F2C-7B1D-4C6E-9A33-5F2D8B7C1E4A}</ProjectGuid>
+    <Keyword>KernelModeDriver</Keyword>
+    <RootNamespace>HWIDTempEngine</RootNamespace>
+    <TargetName>HWIDTempEngine</TargetName>
+    <TargetExt>.sys</TargetExt>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Driver</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>WindowsKernelModeDriver10.0</PlatformToolset>
+    <DriverType>WDM</DriverType>
+    <Driver_SpectreMitigation>Spectre</Driver_SpectreMitigation>
+    <Driver_EnableSpectreMitigation>true</Driver_EnableSpectreMitigation>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <TargetVersion>Windows10</TargetVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Driver_DbgOutputLevel>Warning</Driver_DbgOutputLevel>
+    <Driver_TargetOsVersion>11.0</Driver_TargetOsVersion>
+    <Driver_Inf2Cat>true</Driver_Inf2Cat>
+    <Driver_Test>true</Driver_Test>
+    <Driver_AlwaysTreatWarningsAsErrors>false</Driver_AlwaysTreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <ConformanceMode>true</ConformanceMode>
+      <WarningLevel>Level4</WarningLevel>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <Driver_FunctionVersionControl>true</Driver_FunctionVersionControl>
+      <Driver_UseUnicodeStrings>true</Driver_UseUnicodeStrings>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(WindowsKit10Path)include\km;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4996;4100;4201;4244;4133;4047;4024;4033;4189</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <SubSystem>Native</SubSystem>
+      <Driver_DriverType>WDM</Driver_DriverType>
+      <AdditionalDependencies>ntoskrnl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Link>
+    <DriverSign>
+      <FileDigestAlgorithm>sha256</FileDigestAlgorithm>
+    </DriverSign>
+    <Inf2Cat>
+      <SourceFiles>$(ProjectDir)HWIDTempEngine.inf</SourceFiles>
+      <DriverPackage>$(OutDir)driverpackage</DriverPackage>
+    </Inf2Cat>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="Driver.c" />
+    <ClCompile Include="DiskDeviceHook.c" />
+    <ClCompile Include="SmbiosSsdtHook.c" />
+    <ClCompile Include="RegistryCallback.c" />
+    <ClCompile Include="VolumeHook.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="SharedContract.h" />
+    <ClInclude Include="SharedState.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <Inf Include="HWIDTempEngine.inf" />
+    <FilesToPackage Include="$(TargetPath)" />
+    <DriverDeployment Include="HWIDTempEngine.inf" />
+    <DriverDeployment Include="$(TargetPath)" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(WDKBuildPath)\Microsoft.WDK.targets" Condition="'$(WDKBuildPath)'!=''" />
+</Project>
