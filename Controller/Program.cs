@@ -107,6 +107,10 @@ namespace FullHWIDTempEngine
                         exitCode = EngineRunner.RunDeepReport();
                         break;
 
+                    case "--deep-clean":
+                        exitCode = RunDeepCleanCli(args);
+                        break;
+
                     case "--verify-layout":
                         SharedContract.AssertLayout(verbose: true);
                         Console.WriteLine("[SharedContract] All managed size and field-offset checks passed.");
@@ -143,6 +147,62 @@ namespace FullHWIDTempEngine
             }
 
             return exitCode;
+        }
+
+        private static int RunDeepCleanCli(string[] args)
+        {
+            CleanTier tier = CleanTier.Standard;
+            string gameDir = BackupStore.LoadGameDirectory();
+            bool quarantine = false;
+
+            for (int i = 1; i < args.Length; i++)
+            {
+                string arg = args[i].ToLowerInvariant();
+                if (arg == "--tier")
+                {
+                    if (i + 1 >= args.Length)
+                    {
+                        Console.Error.WriteLine("[ERROR] --tier requires standard|aggressive|nuclear");
+                        return 1;
+                    }
+
+                    string tierStr = args[++i].ToLowerInvariant();
+                    tier = tierStr switch
+                    {
+                        "standard" => CleanTier.Standard,
+                        "aggressive" => CleanTier.Aggressive,
+                        "nuclear" => CleanTier.Nuclear,
+                        _ => CleanTier.Standard
+                    };
+                    if (tierStr != "standard" && tierStr != "aggressive" && tierStr != "nuclear")
+                    {
+                        Console.Error.WriteLine($"[ERROR] Unknown tier '{tierStr}'. Use standard|aggressive|nuclear");
+                        return 1;
+                    }
+                }
+                else if (arg == "--game")
+                {
+                    if (i + 1 >= args.Length)
+                    {
+                        Console.Error.WriteLine("[ERROR] --game requires a directory path");
+                        return 1;
+                    }
+
+                    gameDir = args[++i];
+                }
+                else if (arg == "--quarantine")
+                {
+                    quarantine = true;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
+            {
+                Console.Error.WriteLine("[ERROR] Game directory not specified or does not exist. Use --game \"<path>\"");
+                return 1;
+            }
+
+            return EngineRunner.RunDeepClean(tier, gameDir, quarantine);
         }
 
         private static void EnsureConsoleAttached()

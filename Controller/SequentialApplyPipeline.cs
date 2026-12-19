@@ -40,6 +40,7 @@ namespace FullHWIDTempEngine
         public bool NeedsKernel { get; init; }
         public string LogPath { get; init; }
         public string Summary { get; init; }
+        public CleanReport PostCleanReport { get; init; }
         public IReadOnlyList<StageProgressUpdate> StageResults { get; init; } = Array.Empty<StageProgressUpdate>();
     }
 
@@ -200,9 +201,10 @@ namespace FullHWIDTempEngine
         /// </summary>
         public static Task<PipelineRunResult> ExecuteApplyAsync(
             IProgress<StageProgressUpdate> progress = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            CleanTier postCleanTier = CleanTier.Aggressive)
         {
-            return ExecuteApplyAsync(progress, onStageCompletedAsync: null, ct);
+            return ExecuteApplyAsync(progress, onStageCompletedAsync: null, ct, postCleanTier);
         }
 
         /// <summary>
@@ -212,9 +214,10 @@ namespace FullHWIDTempEngine
         public static Task<PipelineRunResult> ExecuteApplyAsync(
             IProgress<StageProgressUpdate> progress,
             Func<StageProgressUpdate, Task> onStageCompletedAsync,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            CleanTier postCleanTier = CleanTier.Aggressive)
         {
-            return Task.Run(() => ExecuteApplyCoreAsync(progress, onStageCompletedAsync, ct), ct);
+            return Task.Run(() => ExecuteApplyCoreAsync(progress, onStageCompletedAsync, postCleanTier, ct), ct);
         }
 
         /// <summary>
@@ -301,6 +304,7 @@ namespace FullHWIDTempEngine
         private static async Task<PipelineRunResult> ExecuteApplyCoreAsync(
             IProgress<StageProgressUpdate> progress,
             Func<StageProgressUpdate, Task> onStageCompletedAsync,
+            CleanTier postCleanTier,
             CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -315,6 +319,15 @@ namespace FullHWIDTempEngine
             log.Log(createdFreshBaseline
                 ? $"[Baseline] Captured fresh original baseline -> {backupStore.BackupPath}"
                 : $"[Baseline] Preserved existing original baseline -> {backupStore.BackupPath}");
+
+            string gameDir = BackupStore.LoadGameDirectory();
+            var deepClean = new DeepCleanEngine(gameDir, outDir, false, msg => log.Log(msg));
+            CleanReport prepClean = deepClean.Run(CleanTier.Standard, stopProcesses: true, ct);
+            log.Log(DeepCleanEngine.FormatReport(prepClean));
+            if (!prepClean.Succeeded)
+            {
+                log.Log($"[DeepClean] PREPARE CLEAN FAILED ({prepClean.Failed} failures) — continuing anyway per policy");
+            }
 
             SpoofPersona persona = GenerateCoherentPersona(backupStore.State, log);
             var stageResults = new List<StageProgressUpdate>(TotalStages);
@@ -353,6 +366,40 @@ namespace FullHWIDTempEngine
             backupStore.Save();
 
             bool hasFailure = stageResults.Any(s => s.State == StageState.Failed);
+
+            CleanReport postCleanReport = null;
+            if (!hasFailure)
+            {
+                string postGameDir = BackupStore.LoadGameDirectory();
+                try
+                {
+                    postCleanReport = RunPostApplyDeepClean(postCleanTier, postGameDir, msg => log.Log(msg), ct);
+                }
+                catch (Exception ex)
+                {
+                    log.Log($"[DeepClean] POST-APPLY CLEAN THREW: {ex.Message}");
+                    postCleanReport = new CleanReport
+                    {
+                        Tier = postCleanTier,
+                        Items = new[]
+                        {
+                            new CleanItemResult
+                            {
+                                Category = "DeepClean",
+                                Target = "post-apply",
+                                Tier = postCleanTier,
+                                Outcome = CleanOutcome.Failed,
+                                Detail = ex.Message
+                            }
+                        },
+                        Touched = 0,
+                        Failed = 1,
+                        SummaryLine = $"TIER={postCleanTier} TOUCHED=0 FAILED=1 ITEMS=1"
+                    };
+                }
+            }
+
+            bool cleanOk = postCleanReport == null || postCleanReport.Succeeded;
             bool rebootRequired = stageResults.Any(s => s.State == StageState.PendingReboot);
             bool needsKernel = stageResults.Any(s => s.State == StageState.NeedsKernel);
             string summary = BuildPipelineSummary("APPLY", stageResults);
@@ -360,13 +407,27 @@ namespace FullHWIDTempEngine
 
             return new PipelineRunResult
             {
-                Succeeded = !hasFailure,
+                Succeeded = !hasFailure && cleanOk,
                 RebootRequired = rebootRequired,
                 NeedsKernel = needsKernel,
                 LogPath = logPath,
                 Summary = summary,
+                PostCleanReport = postCleanReport,
                 StageResults = stageResults
             };
+        }
+
+        public static CleanReport RunPostApplyDeepClean(CleanTier tier, string gameDir, Action<string> log, CancellationToken ct = default)
+        {
+            string outDir = BackupStore.ResolveOutDirectory();
+            var deepClean = new DeepCleanEngine(gameDir, outDir, false, msg => log(msg));
+            CleanReport report = deepClean.Run(tier, stopProcesses: true, ct);
+            log(DeepCleanEngine.FormatReport(report));
+            if (!report.Succeeded)
+            {
+                log($"[DeepClean] POST-APPLY CLEAN FAILED ({report.Failed} failures) — game launch should be blocked");
+            }
+            return report;
         }
 
         private static async Task<PipelineRunResult> ExecuteRevertCoreAsync(
@@ -611,7 +672,7 @@ namespace FullHWIDTempEngine
         private static DiskOverrideEntry ConvertDiskEntry(DiskEntryWithPath entry)
         {
             var result = new DiskOverrideEntry();
-            DiskOverrideEntry.SetString(result.MatchSerial, entry.MatchSerial);
+            DiskOverrideEntry.SetString(result.RegSubPath, entry.RegPath);
             DiskOverrideEntry.SetString(result.FakeModel, entry.FakeModel);
             DiskOverrideEntry.SetString(result.FakeSerial, entry.FakeSerial);
             return result;

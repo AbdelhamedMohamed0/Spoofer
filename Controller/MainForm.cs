@@ -59,6 +59,12 @@ namespace FullHWIDTempEngine
         private readonly DarkActionButton _btnRevert;
         private readonly DarkActionButton _btnCopyAll;
         private readonly DarkActionButton _btnRefresh;
+        private DarkActionButton _btnDeepClean;
+        private ComboBox _cmbCleanTier;
+        private TextBox _txtGameDir;
+        private DarkActionButton _btnBrowseGameDir;
+        private TextBox _txtDeepCleanResults;
+        private Panel _deepCleanPanel;
         private readonly SmoothCardContainer _scrollContainer;
         private readonly FooterBar _footerBar;
         private readonly SectionCardControl[] _cards;
@@ -70,11 +76,13 @@ namespace FullHWIDTempEngine
         private HardwareIdentitySnapshot _currentSnapshot;
         private bool _isScanning;
         private bool _isOperating;
+        private bool _isDeepCleaning;
         private bool _showChangedOnly;
         private string _logPath;
         private string _customReadyText;
         private CancellationTokenSource _scanCts;
         private CancellationTokenSource _opCts;
+        private CancellationTokenSource _deepCleanCts;
 
         public MainForm()
         {
@@ -113,6 +121,8 @@ namespace FullHWIDTempEngine
                 Dock = DockStyle.Top
             };
 
+            InitializeDeepCleanPanel();
+
             _jumpBar = new CategoryJumpBar(HardwareIdentitySnapshot.OrderedSectionNames)
             {
                 Dock = DockStyle.Top
@@ -144,6 +154,7 @@ namespace FullHWIDTempEngine
 
             Controls.Add(_scrollContainer);
             Controls.Add(_jumpBar);
+            Controls.Add(_deepCleanPanel);
             Controls.Add(_headerPanel);
             Controls.Add(_footerBar);
 
@@ -153,6 +164,117 @@ namespace FullHWIDTempEngine
             Application.AddMessageFilter(_wheelFilter);
 
             Shown += (_, _) => BeginInvoke(new Action(() => _ = RunScanAsync(preserveFeedback: false)));
+        }
+
+        private void InitializeDeepCleanPanel()
+        {
+            _deepCleanPanel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 96,
+                BackColor = BgCard,
+                Padding = new Padding(16, 12, 16, 12)
+            };
+
+            var lblTier = new Label
+            {
+                Text = "Tier:",
+                ForeColor = TextLabel,
+                Font = _formFont,
+                AutoSize = true,
+                Location = new Point(16, 16)
+            };
+
+            _cmbCleanTier = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = _formFont,
+                Width = 140,
+                Location = new Point(70, 12)
+            };
+            _cmbCleanTier.Items.AddRange(new object[] { "Standard", "Aggressive", "Nuclear" });
+            _cmbCleanTier.SelectedIndex = 0;
+
+            var lblGameDir = new Label
+            {
+                Text = "Game Dir:",
+                ForeColor = TextLabel,
+                Font = _formFont,
+                AutoSize = true,
+                Location = new Point(230, 16)
+            };
+
+            _txtGameDir = new TextBox
+            {
+                Font = _formFont,
+                Width = 360,
+                Location = new Point(310, 12),
+                BackColor = BgWindow,
+                ForeColor = TextPrimary,
+                BorderStyle = BorderStyle.FixedSingle,
+                ReadOnly = true
+            };
+            string savedGameDir = BackupStore.LoadGameDirectory();
+            if (!string.IsNullOrEmpty(savedGameDir))
+            {
+                _txtGameDir.Text = savedGameDir;
+            }
+
+            _btnBrowseGameDir = new DarkActionButton(ActionButtonStyle.SecondaryDark)
+            {
+                Text = "BROWSE",
+                Font = _formFont,
+                Size = new Size(80, 28),
+                Location = new Point(680, 10)
+            };
+            _btnBrowseGameDir.Click += (_, _) => BrowseGameDirectory();
+
+            _btnDeepClean = new DarkActionButton(ActionButtonStyle.OutlineCyan)
+            {
+                Text = "DEEP CLEAN",
+                Font = _formFont,
+                Size = new Size(110, 28),
+                Location = new Point(775, 10)
+            };
+            _btnDeepClean.Click += async (_, _) => await RunDeepCleanAsync();
+
+            _txtDeepCleanResults = new TextBox
+            {
+                Font = new Font("Consolas", 8.5f, FontStyle.Regular, GraphicsUnit.Point),
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                BackColor = BgWindow,
+                ForeColor = TextMeta,
+                BorderStyle = BorderStyle.FixedSingle,
+                Location = new Point(16, 48),
+                Size = new Size(870, 38),
+                Visible = false
+            };
+
+            _deepCleanPanel.Controls.AddRange(new Control[]
+            {
+                lblTier, _cmbCleanTier, lblGameDir, _txtGameDir, _btnBrowseGameDir, _btnDeepClean, _txtDeepCleanResults
+            });
+        }
+
+        private void BrowseGameDirectory()
+        {
+            using var fbd = new FolderBrowserDialog
+            {
+                Description = "Select game installation directory",
+                UseDescriptionForTitle = true,
+                ShowNewFolderButton = false
+            };
+            if (!string.IsNullOrEmpty(_txtGameDir.Text) && Directory.Exists(_txtGameDir.Text))
+            {
+                fbd.SelectedPath = _txtGameDir.Text;
+            }
+            if (fbd.ShowDialog(this) == DialogResult.OK)
+            {
+                _txtGameDir.Text = fbd.SelectedPath;
+                BackupStore.SaveGameDirectory(fbd.SelectedPath);
+            }
         }
 
         protected override void OnLoad(EventArgs e)
@@ -278,9 +400,12 @@ namespace FullHWIDTempEngine
 
             try
             {
-                PipelineRunResult result = await Task.Run(() => isApply
-                    ? SequentialApplyPipeline.ExecuteApplyAsync(progress, onStageCompletedAsync, ct)
-                    : SequentialApplyPipeline.ExecuteRevertAsync(progress, onStageCompletedAsync, ct), ct);
+                int tierIndex = Math.Max(0, _cmbCleanTier.SelectedIndex);
+            CleanTier cleanTier = (CleanTier)(tierIndex + 1);
+
+            PipelineRunResult result = await Task.Run(() => isApply
+                ? SequentialApplyPipeline.ExecuteApplyAsync(progress, onStageCompletedAsync, ct, cleanTier)
+                : SequentialApplyPipeline.ExecuteRevertAsync(progress, onStageCompletedAsync, ct), ct);
 
                 if (IsDisposed || Disposing) return;
 
@@ -295,10 +420,20 @@ namespace FullHWIDTempEngine
                 }
 
                 var (totalValues, sectionCount, changedCount) = ComputeSnapshotMetrics();
-                if (result != null && result.Succeeded)
+                if (result != null && result.PostCleanReport != null && !result.PostCleanReport.Succeeded)
+                {
+                    _footerBar.SetErrorState($"DEEP CLEAN FAILED ({result.PostCleanReport.Failed} FAILURES) · GAME LAUNCH BLOCKED");
+                    _customReadyText = $"APPLY COMPLETE BUT DEEP CLEAN FAILED · {result.PostCleanReport.Failed} FAILURES";
+                }
+                else if (result != null && result.Succeeded)
                 {
                     _customReadyText = $"{opVerb} COMPLETE · {changedCount} CHANGED · {totalValues} VALUES · {sectionCount} SECTIONS";
                     _footerBar.SetReadyState(totalValues, sectionCount, _currentSnapshot?.Diagnostics, _customReadyText);
+
+                    if (isApply && result.PostCleanReport != null)
+                    {
+                        _customReadyText = $"APPLY COMPLETE · DEEP CLEAN OK ({result.PostCleanReport.Touched} TOUCHED)";
+                    }
                 }
                 else
                 {
@@ -348,6 +483,103 @@ namespace FullHWIDTempEngine
                 if (!IsDisposed && !Disposing)
                 {
                     _isOperating = false;
+                    UpdateActionButtonsState();
+                }
+            }
+        }
+
+        private async Task RunDeepCleanAsync()
+        {
+            if (_isScanning || _isOperating || _isDeepCleaning) return;
+
+            if (!EngineRunner.IsAdministrator())
+            {
+                _feedbackTimer.Stop();
+                _customReadyText = null;
+                _footerBar.SetErrorState("ERROR: Run as Administrator");
+                return;
+            }
+
+            string gameDir = _txtGameDir.Text;
+            if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
+            {
+                _footerBar.SetErrorState("ERROR: Select a valid game directory first");
+                return;
+            }
+
+            CleanTier tier = (CleanTier)_cmbCleanTier.SelectedIndex + 1;
+            bool quarantine = false;
+
+            _isDeepCleaning = true;
+            _customReadyText = null;
+            _feedbackTimer.Stop();
+            UpdateActionButtonsState();
+            _txtDeepCleanResults.Visible = true;
+            _txtDeepCleanResults.Text = "[DeepClean] Starting...";
+            _footerBar.SetBusyState($"DEEP CLEAN ({tier})...");
+
+            _deepCleanCts?.Dispose();
+            _deepCleanCts = new CancellationTokenSource();
+            CancellationToken ct = _deepCleanCts.Token;
+
+            try
+            {
+                string outDir = BackupStore.ResolveOutDirectory();
+                var deepClean = new DeepCleanEngine(gameDir, outDir, quarantine, msg =>
+                {
+                    if (!IsDisposed && !Disposing)
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            _txtDeepCleanResults.AppendText(Environment.NewLine + msg);
+                        }));
+                    }
+                });
+
+                CleanReport report = await Task.Run(() => deepClean.Run(tier, stopProcesses: true, ct), ct);
+
+                if (IsDisposed || Disposing) return;
+
+                string formatted = DeepCleanEngine.FormatReport(report);
+                _txtDeepCleanResults.Text = formatted;
+
+                if (report.Succeeded)
+                {
+                    _customReadyText = $"DEEP CLEAN COMPLETE · {report.Touched} TOUCHED · {report.Items.Count} ITEMS";
+                    _footerBar.SetReadyState(0, 0, null, _customReadyText);
+                }
+                else
+                {
+                    _footerBar.SetErrorState($"DEEP CLEAN FAILED ({report.Failed} FAILURES)");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Ignored
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppendLastRunLog(new[]
+                    {
+                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [DeepClean] Unhandled exception:",
+                        ex.ToString()
+                    });
+                }
+                catch { }
+
+                if (!IsDisposed && !Disposing)
+                {
+                    _txtDeepCleanResults.AppendText(Environment.NewLine + $"[ERROR] {ex.Message}");
+                    _footerBar.SetErrorState($"DEEP CLEAN ERROR · {TruncateSingleLine(ex.Message, 96)}");
+                }
+            }
+            finally
+            {
+                if (!IsDisposed && !Disposing)
+                {
+                    _isDeepCleaning = false;
                     UpdateActionButtonsState();
                 }
             }
@@ -832,11 +1064,14 @@ namespace FullHWIDTempEngine
 
         private void UpdateActionButtonsState()
         {
-            bool idle = !_isScanning && !_isOperating;
+            bool idle = !_isScanning && !_isOperating && !_isDeepCleaning;
             _btnApply.Enabled = idle;
             _btnRevert.Enabled = idle;
             _btnRefresh.Enabled = idle;
             _btnCopyAll.Enabled = idle && _currentSnapshot != null;
+            _btnDeepClean.Enabled = idle;
+            _cmbCleanTier.Enabled = idle;
+            _btnBrowseGameDir.Enabled = idle;
         }
 
         private static string GetLastRunLogPath()

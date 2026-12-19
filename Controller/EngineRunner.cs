@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text;
 
 namespace FullHWIDTempEngine
 {
@@ -72,6 +73,34 @@ namespace FullHWIDTempEngine
             Console.WriteLine($"[DeepReport] LiveSystemVerifier captured fields: {liveSnap.Fields.Count}");
             Console.WriteLine($"[DeepReport] Saved to: {bundle.SavedPath}");
             return 0;
+        }
+
+        public static int RunDeepClean(CleanTier tier, string gameDir, bool quarantine)
+        {
+            string outDir = BackupStore.ResolveOutDirectory();
+            string logPath = Path.Combine(outDir, "deepclean.log");
+            Directory.CreateDirectory(outDir);
+
+            bool elevated = IsAdministrator();
+            Console.WriteLine($"[DeepClean] === Tier={tier} GameDir={gameDir} Quarantine={quarantine} Elevation={(elevated ? "Administrator" : "Standard user")} ===");
+
+            void Log(string msg)
+            {
+                Console.WriteLine(msg.StartsWith("[DeepClean]", StringComparison.Ordinal)
+                    ? msg
+                    : $"[DeepClean] {msg}");
+                try { File.AppendAllText(logPath, (msg.StartsWith("[DeepClean]", StringComparison.Ordinal) ? msg : $"[DeepClean] {msg}") + Environment.NewLine, new UTF8Encoding(false)); } catch { }
+            }
+
+            if (!elevated)
+            {
+                Console.Error.WriteLine("[DeepClean] WARNING: Not elevated; protected operations may fail and will be reported.");
+            }
+
+            var deepClean = new DeepCleanEngine(gameDir, outDir, quarantine, Log);
+            CleanReport report = deepClean.Run(tier, stopProcesses: true);
+            Console.WriteLine(DeepCleanEngine.FormatReport(report));
+            return report.Succeeded ? 0 : 1;
         }
 
         public static int RunPreview()
@@ -316,7 +345,7 @@ namespace FullHWIDTempEngine
 
         public static void PrintUsage()
         {
-            Console.WriteLine("\nUsage: FullHWIDTempEngine.exe [--set-config|--clear-config|--status|--preview|--dry-run|--self-check|--deep-report|--verify-layout]");
+            Console.WriteLine("\nUsage: FullHWIDTempEngine.exe [--set-config|--clear-config|--status|--preview|--dry-run|--self-check|--deep-report|--deep-clean|--verify-layout]");
             Console.WriteLine("  (no args)        Launch transparent WinForms status console");
             Console.WriteLine("  --set-config     Send non-sensitive configuration to an already-loaded WDM driver");
             Console.WriteLine("  --clear-config   Clear in-memory configuration on an already-loaded WDM driver");
@@ -325,6 +354,7 @@ namespace FullHWIDTempEngine
             Console.WriteLine("  --dry-run        Compute and log all spoof values without applying (kernel dry-run)");
             Console.WriteLine("  --self-check     Verify all spoofed values match across all read paths (kernel self-check)");
             Console.WriteLine("  --deep-report    Generate read-only multi-source hardware/firmware report and export to Out\\reports\\");
+            Console.WriteLine("  --deep-clean     Remove anti-cheat residue (--tier standard|aggressive|nuclear --game \"<dir>\" [--quarantine])");
             Console.WriteLine("  --verify-layout  Verify C/C# shared contract sizes and field offsets only");
         }
 
@@ -351,12 +381,12 @@ namespace FullHWIDTempEngine
             {
                 for (int i = 0; i < Math.Min((int)c.DiskCount, HardwareConstants.MaxDisks); i++)
                 {
-                    if (c.Disks[i].MatchSerial[0] != 0)
+                    if (c.Disks[i].RegSubPath[0] != 0)
                     {
-                        string matchSerial = System.Text.Encoding.ASCII.GetString(c.Disks[i].MatchSerial).TrimEnd('\0', ' ');
+                        string regSubPath = System.Text.Encoding.ASCII.GetString(c.Disks[i].RegSubPath).TrimEnd('\0', ' ');
                         string fakeModel = System.Text.Encoding.ASCII.GetString(c.Disks[i].FakeModel).TrimEnd('\0', ' ');
                         string fakeSerial = System.Text.Encoding.ASCII.GetString(c.Disks[i].FakeSerial).TrimEnd('\0', ' ');
-                        Console.WriteLine($"  Disk[{i}] MatchSerial: {matchSerial}, FakeModel: {fakeModel}, FakeSerial: {fakeSerial}");
+                        Console.WriteLine($"  Disk[{i}] RegSubPath: {regSubPath}, FakeModel: {fakeModel}, FakeSerial: {fakeSerial}");
                     }
                 }
             }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text;
 using Microsoft.Win32;
 
 namespace FullHWIDTempEngine
@@ -99,6 +100,49 @@ namespace FullHWIDTempEngine
         public static string ResolveDefaultBackupPath()
         {
             return Path.Combine(ResolveOutDirectory(), DefaultBackupFileName);
+        }
+
+        private const string SettingsFileName = "settings.json";
+
+        public static string ResolveSettingsPath()
+        {
+            return Path.Combine(ResolveOutDirectory(), SettingsFileName);
+        }
+
+        public static string LoadGameDirectory()
+        {
+            try
+            {
+                string path = ResolveSettingsPath();
+                if (File.Exists(path))
+                {
+                    string json = File.ReadAllText(path);
+                    var settings = JsonSerializer.Deserialize<Settings>(json, JsonOptions);
+                    if (settings != null && !string.IsNullOrWhiteSpace(settings.GameDirectory) && Directory.Exists(settings.GameDirectory))
+                    {
+                        return settings.GameDirectory;
+                    }
+                }
+            }
+            catch { }
+            return string.Empty;
+        }
+
+        public static void SaveGameDirectory(string gameDir)
+        {
+            try
+            {
+                string path = ResolveSettingsPath();
+                var settings = new Settings { GameDirectory = gameDir ?? string.Empty };
+                string json = JsonSerializer.Serialize(settings, JsonOptions);
+                File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            }
+            catch { }
+        }
+
+        private sealed class Settings
+        {
+            public string GameDirectory { get; set; } = string.Empty;
         }
 
         public void Load()

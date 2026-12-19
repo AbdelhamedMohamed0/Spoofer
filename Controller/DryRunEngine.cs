@@ -4,18 +4,18 @@ using System.Text;
 
 namespace FullHWIDTempEngine
 {
-    public sealed class DryRunResult
+    public sealed class DryRunReport
     {
         public bool Succeeded => ErrorCount == 0;
         public uint TotalEntries { get; set; }
         public uint SuccessCount { get; set; }
         public uint SkipCount { get; set; }
         public uint ErrorCount { get; set; }
-        public List<DryRunEntry> Entries { get; } = new();
+        public List<DryRunReportEntry> Entries { get; } = new();
         public List<string> Logs { get; } = new();
     }
 
-    public sealed class DryRunEntry
+    public sealed class DryRunReportEntry
     {
         public string SectionName { get; set; }
         public string FieldName { get; set; }
@@ -26,9 +26,9 @@ namespace FullHWIDTempEngine
 
     public static class DryRunEngine
     {
-        public static DryRunResult Run(DriverOrchestrator orchestrator, TempEngineConfig config)
+        public static DryRunReport Run(DriverOrchestrator orchestrator, TempEngineConfig config)
         {
-            var result = new DryRunResult();
+            var result = new DryRunReport();
             result.Logs.Add($"[DryRunEngine] Starting dry-run with config: {config.DiskCount} disks, {config.SmbiosCount} SMBIOS, {config.SystemIdCount} System IDs, {config.VolumeSerialCount} Volumes, {config.NetworkMacCount} Network, {config.MonitorEdidCount} Monitors");
 
             try
@@ -51,7 +51,7 @@ namespace FullHWIDTempEngine
 
                     if (!string.IsNullOrEmpty(section))
                     {
-                        result.Entries.Add(new DryRunEntry
+                        result.Entries.Add(new DryRunReportEntry
                         {
                             SectionName = section,
                             FieldName = field,
@@ -73,7 +73,7 @@ namespace FullHWIDTempEngine
             return result;
         }
 
-        public static void PrintReport(DryRunResult result)
+        public static void PrintReport(DryRunReport result)
         {
             Console.WriteLine("\n=== DRY-RUN REPORT ===");
             Console.WriteLine($"Total Entries: {result.TotalEntries}");

@@ -4,26 +4,26 @@ using System.Text;
 
 namespace FullHWIDTempEngine
 {
-    public sealed class SelfCheckResult
+    public sealed class SelfCheckReport
     {
         public bool OverallPass { get; set; }
         public uint TotalPaths { get; set; }
         public uint TotalPass { get; set; }
         public uint TotalFail { get; set; }
-        public List<SelfCheckSection> Sections { get; } = new();
+        public List<SelfCheckReportSection> Sections { get; } = new();
         public List<string> Logs { get; } = new();
     }
 
-    public sealed class SelfCheckSection
+    public sealed class SelfCheckReportSection
     {
         public string SectionName { get; set; }
         public uint PathCount { get; set; }
-        public List<SelfCheckPath> Paths { get; } = new();
+        public List<SelfCheckReportPath> Paths { get; } = new();
         public uint PassCount { get; set; }
         public uint FailCount { get; set; }
     }
 
-    public sealed class SelfCheckPath
+    public sealed class SelfCheckReportPath
     {
         public string SectionName { get; set; }
         public string PathName { get; set; }
@@ -34,9 +34,9 @@ namespace FullHWIDTempEngine
 
     public static class SelfCheckHarness
     {
-        public static SelfCheckResult Run(DriverOrchestrator orchestrator)
+        public static SelfCheckReport Run(DriverOrchestrator orchestrator)
         {
-            var result = new SelfCheckResult();
+            var result = new SelfCheckReport();
             result.Logs.Add("[SelfCheckHarness] Starting self-check verification");
 
             try
@@ -54,7 +54,7 @@ namespace FullHWIDTempEngine
                     var sectionName = ReadBytes(sec.SectionName);
                     if (string.IsNullOrEmpty(sectionName)) continue;
 
-                    var section = new SelfCheckSection
+                    var section = new SelfCheckReportSection
                     {
                         SectionName = sectionName,
                         PathCount = sec.PathCount,
@@ -65,7 +65,7 @@ namespace FullHWIDTempEngine
                     for (int j = 0; j < sec.Paths.Length && j < sec.PathCount; j++)
                     {
                         var p = sec.Paths[j];
-                        section.Paths.Add(new SelfCheckPath
+                        section.Paths.Add(new SelfCheckReportPath
                         {
                             SectionName = ReadBytes(p.SectionName),
                             PathName = ReadBytes(p.PathName),
@@ -89,7 +89,7 @@ namespace FullHWIDTempEngine
             return result;
         }
 
-        public static void PrintReport(SelfCheckResult result)
+        public static void PrintReport(SelfCheckReport result)
         {
             Console.WriteLine("\n=== SELF-CHECK REPORT ===");
             Console.WriteLine($"Overall: {(result.OverallPass ? "PASS" : "FAIL")}");

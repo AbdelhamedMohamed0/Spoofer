@@ -17,13 +17,13 @@ namespace FullHWIDTempEngine
 
     public struct DiskOverrideEntry
     {
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
-        public byte[] MatchSerial;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 160)]
+        public byte[] RegSubPath;
 
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
         public byte[] FakeModel;
 
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
         public byte[] FakeSerial;
 
         public byte BusType;
@@ -32,9 +32,9 @@ namespace FullHWIDTempEngine
 
         public DiskOverrideEntry(int dummy = 0)
         {
-            MatchSerial = new byte[48];
-            FakeModel = new byte[48];
-            FakeSerial = new byte[48];
+            RegSubPath = new byte[160];
+            FakeModel = new byte[64];
+            FakeSerial = new byte[64];
             BusType = 0;
             Reserved = new byte[3];
         }
@@ -654,12 +654,14 @@ namespace FullHWIDTempEngine
         public const uint LogLevelDebug = 3;
         public const uint LogLevelMax = LogLevelDebug;
 
-        public const int ExpectedConfigSize = 22860;
-        public const int ExpectedStatusSize = 96;
+        public const int ExpectedConfigSize = 24700;
+        public const int ExpectedStatusSize = 108;
         public const int ExpectedDiskModelListSize = 1796;
+        public const int ExpectedDiskOverrideEntrySize = 292;
+        public const int ExpectedNetworkMacListSize = 1796;
         public const int ExpectedNsiMacListSize = 100;
-        public const int ExpectedDryRunResultSize = 27652;
-        public const int ExpectedSelfCheckResultSize = 43804;
+        public const int ExpectedDryRunResultSize = 36884;
+        public const int ExpectedSelfCheckResultSize = 51552;
 
         public static TempEngineConfig CreateConfig(
             string profileName = "TransparentWdmProfile",
@@ -765,7 +767,8 @@ namespace FullHWIDTempEngine
             int statusSize = Marshal.SizeOf<TempEngineStatus>();
             int diskEntrySize = Marshal.SizeOf<DiskOverrideEntry>();
             int diskModelListSize = Marshal.SizeOf<DiskModelList>();
-            int nsiMacListSize = Marshal.SizeOf<NetworkMacList>();
+            int networkMacListSize = Marshal.SizeOf<NetworkMacList>();
+            int nsiMacListSize = Marshal.SizeOf<NsiMacList>();
             int dryRunSize = Marshal.SizeOf<DryRunResult>();
             int selfCheckSize = Marshal.SizeOf<SelfCheckResult>();
 
@@ -773,9 +776,10 @@ namespace FullHWIDTempEngine
             {
                 Console.WriteLine($"[SharedContract] TempEngineConfig = {configSize} bytes (expected {ExpectedConfigSize})");
                 Console.WriteLine($"[SharedContract] TempEngineStatus = {statusSize} bytes (expected {ExpectedStatusSize})");
-                Console.WriteLine($"[SharedContract] DiskOverrideEntry = {diskEntrySize} bytes (expected 148)");
+                Console.WriteLine($"[SharedContract] DiskOverrideEntry = {diskEntrySize} bytes (expected {ExpectedDiskOverrideEntrySize})");
                 Console.WriteLine($"[SharedContract] DiskModelList = {diskModelListSize} bytes (expected {ExpectedDiskModelListSize})");
-                Console.WriteLine($"[SharedContract] NetworkMacList = {nsiMacListSize} bytes (expected {ExpectedNsiMacListSize})");
+                Console.WriteLine($"[SharedContract] NetworkMacList = {networkMacListSize} bytes (expected {ExpectedNetworkMacListSize})");
+                Console.WriteLine($"[SharedContract] NsiMacList = {nsiMacListSize} bytes (expected {ExpectedNsiMacListSize})");
                 Console.WriteLine($"[SharedContract] DryRunResult = {dryRunSize} bytes (expected {ExpectedDryRunResultSize})");
                 Console.WriteLine($"[SharedContract] SelfCheckResult = {selfCheckSize} bytes (expected {ExpectedSelfCheckResultSize})");
             }
@@ -790,9 +794,9 @@ namespace FullHWIDTempEngine
                 throw new InvalidOperationException($"TempEngineStatus size mismatch: {statusSize} != {ExpectedStatusSize}");
             }
 
-            if (diskEntrySize != 148)
+            if (diskEntrySize != ExpectedDiskOverrideEntrySize)
             {
-                throw new InvalidOperationException($"DiskOverrideEntry size mismatch: {diskEntrySize} != 148");
+                throw new InvalidOperationException($"DiskOverrideEntry size mismatch: {diskEntrySize} != {ExpectedDiskOverrideEntrySize}");
             }
 
             if (diskModelListSize != ExpectedDiskModelListSize)
@@ -800,9 +804,14 @@ namespace FullHWIDTempEngine
                 throw new InvalidOperationException($"DiskModelList size mismatch: {diskModelListSize} != {ExpectedDiskModelListSize}");
             }
 
+            if (networkMacListSize != ExpectedNetworkMacListSize)
+            {
+                throw new InvalidOperationException($"NetworkMacList size mismatch: {networkMacListSize} != {ExpectedNetworkMacListSize}");
+            }
+
             if (nsiMacListSize != ExpectedNsiMacListSize)
             {
-                throw new InvalidOperationException($"NetworkMacList size mismatch: {nsiMacListSize} != {ExpectedNsiMacListSize}");
+                throw new InvalidOperationException($"NsiMacList size mismatch: {nsiMacListSize} != {ExpectedNsiMacListSize}");
             }
 
             if (dryRunSize != ExpectedDryRunResultSize)
@@ -823,16 +832,19 @@ namespace FullHWIDTempEngine
             AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.SessionTag), 144);
             AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.DiskCount), 272);
             AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.Disks), 276);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.SmbiosCount), 1460);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.Smbios), 1464);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.SystemIdCount), 14332);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.SystemIds), 14336);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.VolumeSerialCount), 15012);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.VolumeSerials), 15016);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.NetworkMacCount), 16172);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.NetworkMacs), 16176);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.MonitorEdidCount), 18100);
-            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.MonitorEdids), 18104);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.SmbiosCount), 2612);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.Smbios), 2616);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.SystemIdCount), 16632);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.SystemIds), 16636);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.VolumeSerialCount), 17308);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.VolumeSerials), 17312);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.NetworkMacCount), 19488);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.NetworkMacs), 19492);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.MonitorEdidCount), 21284);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.MonitorEdids), 21288);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.EnableCpuProcessorId), 24648);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.ExpectedSmbiosLength), 24664);
+            AssertFieldOffset<TempEngineConfig>(nameof(TempEngineConfig.ExpectedSmbiosHeader), 24668);
 
             AssertFieldOffset<TempEngineStatus>(nameof(TempEngineStatus.StructVersion), 0);
             AssertFieldOffset<TempEngineStatus>(nameof(TempEngineStatus.DriverLoaded), 4);

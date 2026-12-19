@@ -863,6 +863,18 @@ namespace FullHWIDTempEngine
             _logCallback?.Invoke(line);
         }
 
+        private void Log(DryRunResult result, string message)
+        {
+            string line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+            _logCallback?.Invoke(line);
+        }
+
+        private void Log(SelfCheckResult result, string message)
+        {
+            string line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+            _logCallback?.Invoke(line);
+        }
+
         public void Dispose()
         {
             // No persistent unmanaged handles held across calls.
